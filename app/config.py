@@ -48,6 +48,13 @@ RATE_LIMIT_WINDOW_SECONDS = int(os.environ.get("RATE_LIMIT_WINDOW_SECONDS", "300
 
 # Hard cap on how many distinct client IPs the rate-limit table will track at
 # once, so a flood of one-off IPs can't grow it without bound.
+# Attack mode: when failures across ALL IPs reach ATTACK_GLOBAL_MAX within
+# ATTACK_GLOBAL_WINDOW_SECONDS (a distributed guesser), every IP is limited to
+# ATTACK_IP_MAX failures per that window until they age out. Correct credentials
+# from a clean IP are unaffected.
+ATTACK_GLOBAL_MAX = int(os.environ.get("ATTACK_GLOBAL_MAX", "30"))
+ATTACK_GLOBAL_WINDOW_SECONDS = int(os.environ.get("ATTACK_GLOBAL_WINDOW_SECONDS", "600"))
+ATTACK_IP_MAX = int(os.environ.get("ATTACK_IP_MAX", "3"))
 RATE_LIMIT_MAX_TRACKED_IPS = int(os.environ.get("RATE_LIMIT_MAX_TRACKED_IPS", "10000"))
 
 # Comma-separated IPs of trusted reverse proxies (e.g. the Cloudflare Tunnel

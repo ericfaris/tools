@@ -30,3 +30,6 @@
     `app/static/fonts/` rather than linking a Google Fonts CDN URL, which
     also happens to match the app's own "no third-party calls" privacy
     stance.
+
+## 2026-12-06 — app-wide failed-login attack mode
+- Per-IP limit (10/5 min) is bypassed by many IPs. Attack mode (config `ATTACK_GLOBAL_MAX`=30 failures across all IPs in `ATTACK_GLOBAL_WINDOW_SECONDS`=600 -> every IP limited to `ATTACK_IP_MAX`=3) tightens it; correct credentials from a clean IP are unaffected. Container was already non-root, cap_drop ALL, read-only.

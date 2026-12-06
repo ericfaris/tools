@@ -1,7 +1,9 @@
 """Tests for HTTP Basic Auth, CSRF, and failed-auth rate limiting."""
+import time
 import pytest
 
 from app import config
+from app import main as main_module
 
 from .helpers import ORIGIN, make_pdf
 
@@ -129,3 +131,30 @@ def test_forwarded_ip_ignored_from_untrusted_peer(client, auth_on, monkeypatch):
         assert r.status_code == 401
     assert client.get("/", auth=("alice", "wrong"),
                       headers={"CF-Connecting-IP": "9.9.9.250"}).status_code == 429
+
+
+def test_attack_mode_tightens_every_ip_but_spares_clean_ones(client, auth_on):
+    # Distributed guessing: lots of failures from many distinct IPs.
+    for i in range(config.ATTACK_GLOBAL_MAX):
+        main_module._record_failure(f"198.51.100.{i}")
+    # This client (testclient IP) now gets only ATTACK_IP_MAX wrong guesses...
+    for _ in range(config.ATTACK_IP_MAX):
+        assert client.get("/", auth=("alice", "wrong")).status_code == 401
+    assert client.get("/", auth=("alice", "wrong")).status_code == 429
+
+
+def test_attack_mode_does_not_block_correct_credentials_from_clean_ip(client, auth_on):
+    for i in range(config.ATTACK_GLOBAL_MAX):
+        main_module._record_failure(f"198.51.100.{i}")
+    assert client.get("/", auth=("alice", "secret")).status_code == 200
+
+
+def test_attack_mode_expires(client, auth_on, monkeypatch):
+    for i in range(config.ATTACK_GLOBAL_MAX):
+        main_module._record_failure(f"198.51.100.{i}")
+    for _ in range(config.ATTACK_IP_MAX):
+        client.get("/", auth=("alice", "wrong"))
+    assert client.get("/", auth=("alice", "secret")).status_code == 429
+    real = time.time
+    monkeypatch.setattr(time, "time", lambda: real() + config.ATTACK_GLOBAL_WINDOW_SECONDS + 5)
+    assert client.get("/", auth=("alice", "secret")).status_code == 200

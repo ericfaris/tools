@@ -37,6 +37,7 @@ CSP = (
 # --- Rate limiting (failed auth attempts per IP) ------------------------------
 _failures: dict[str, list[float]] = {}
 _failures_lock = threading.Lock()
+_global_failures: list[float] = []  # timestamps of failures from any IP (attack-mode trigger)
 
 
 def _client_ip(request: Request) -> str:
@@ -56,14 +57,17 @@ def _client_ip(request: Request) -> str:
 
 def _is_rate_limited(ip: str) -> bool:
     now = time.time()
-    window = config.RATE_LIMIT_WINDOW_SECONDS
     with _failures_lock:
+        _global_failures[:] = [t for t in _global_failures if now - t < config.ATTACK_GLOBAL_WINDOW_SECONDS]
+        attack = len(_global_failures) >= config.ATTACK_GLOBAL_MAX
+        window = max(config.RATE_LIMIT_WINDOW_SECONDS, config.ATTACK_GLOBAL_WINDOW_SECONDS) if attack else config.RATE_LIMIT_WINDOW_SECONDS
+        limit = config.ATTACK_IP_MAX if attack else config.RATE_LIMIT_MAX_FAILURES
         hits = [t for t in _failures.get(ip, []) if now - t < window]
         if hits:
             _failures[ip] = hits
         else:
             _failures.pop(ip, None)  # don't retain empty buckets forever
-        return len(hits) >= config.RATE_LIMIT_MAX_FAILURES
+        return len(hits) >= limit
 
 
 def _record_failure(ip: str) -> None:
@@ -80,6 +84,7 @@ def _record_failure(ip: str) -> None:
             ]:
                 del _failures[stale_ip]
         _failures.setdefault(ip, []).append(now)
+        _global_failures.append(now)
 
 
 def _clear_failures(ip: str) -> None:

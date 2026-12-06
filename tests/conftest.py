@@ -17,11 +17,13 @@ def clean_state():
     saved = config.AUTH_CREDENTIALS
     config.AUTH_CREDENTIALS = []
     main_module._failures.clear()
+    main_module._global_failures.clear()
     try:
         yield
     finally:
         config.AUTH_CREDENTIALS = saved
         main_module._failures.clear()
+        main_module._global_failures.clear()
 
 
 @pytest.fixture
